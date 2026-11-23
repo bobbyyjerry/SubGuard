@@ -18,6 +18,7 @@ What SubGuard does to protect accounts and data, where each piece lives, and wha
 | Database | Queries go through SQLAlchemy with bound values. Foreign keys are enforced, so deleting a subscription or account removes its related rows. | `app/extensions.py`, `app/models.py` |
 | Secrets | Read from environment variables. `.env` is git-ignored. Production refuses to start with the example `SECRET_KEY`. | `app/config.py`, `app/__init__.py` |
 | Reminder trigger | `POST /tasks/reminders` is off unless `REMINDER_TRIGGER_TOKEN` is set to at least 32 characters. The token is read only from the `Authorization` header, never from the address, and compared in constant time. It can send reminders and nothing else. | `app/routes/tasks.py` |
+| Netlify address | Requests marked as coming through Netlify are treated as arriving at `PUBLIC_PROXY_HOST`, so CSRF checks still compare the browser's address with the page's. The marker can only ever claim that one configured address. | `app/proxy.py`, `netlify/netlify.toml` |
 | Request size | Requests over 1 MB are refused. | `app/config.py` |
 | Scope | No bank connections and no payment processing. SubGuard only stores what you type in. | by design |
 

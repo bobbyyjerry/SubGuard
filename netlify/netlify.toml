@@ -1,0 +1,21 @@
+# Netlify settings for the SubGuard portfolio demo.
+#
+# Netlify serves nothing itself: every request is forwarded to the Flask app
+# on PythonAnywhere, and the visitor keeps seeing the Netlify address.
+# In Netlify, set "Base directory" to: netlify
+# Nothing secret belongs in this file; it is public on GitHub.
+
+[build]
+  publish = "public"
+  command = ""
+  # Only deploy again when this folder changes. Changes to the Flask app go
+  # to PythonAnywhere and need no Netlify deploy.
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- ."
+
+[[redirects]]
+  from = "/*"
+  to = "https://bobbyyjerry.pythonanywhere.com/:splat"
+  status = 200
+  force = true
+  # Tells the app the request came through Netlify (see app/proxy.py).
+  headers = {X-SubGuard-Proxy = "netlify"}

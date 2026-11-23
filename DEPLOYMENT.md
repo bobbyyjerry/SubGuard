@@ -137,6 +137,31 @@ Things to know:
 - GitHub pauses scheduled jobs in a repository with no activity for 60 days, and emails you first. Selecting **Enable workflow** on the Actions tab turns it back on.
 - Running the job twice in a day is safe. Each reminder is recorded and sent only once.
 
+## 8. Portfolio address on Netlify (optional)
+
+Netlify can show SubGuard at a `netlify.app` address while the app, its database and the reminders stay on PythonAnywhere. Netlify forwards every request to PythonAnywhere and passes the answer back, so visitors stay on the Netlify address the whole time.
+
+The settings are in the `netlify` folder of this repository. Nothing in it is secret.
+
+1. Sign up at https://app.netlify.com with **GitHub**.
+2. Select **Add new project** → **Import an existing project** → **GitHub**, allow Netlify to see the `SubGuard` repository, and select it.
+3. Set **Base directory** to `netlify`. Leave the build command empty. Select **Deploy**.
+4. Rename the project: **Project configuration** → **Change project name**. The address becomes `https://NAME.netlify.app`.
+5. On PythonAnywhere, add this line to `.env` (without `https://`), then select **Reload** on the Web page:
+
+   ```
+   PUBLIC_PROXY_HOST=NAME.netlify.app
+   ```
+
+   Without it, pages load through Netlify but every form (log in, save, log out) is refused.
+
+Things to know:
+
+- The daily reminder job keeps calling PythonAnywhere directly. Leave its `SUBGUARD_URL` secret as it is.
+- Netlify's free plan has 300 credits a month. A deploy costs 15, and Netlify only deploys when the `netlify` folder changes. Ordinary visits cost very little. If the credits run out, the Netlify address shows "Site not available" until the next month, while the PythonAnywhere address keeps working.
+- Netlify gives up on a request after 26 seconds.
+- Through Netlify, every visitor appears to come from Netlify's servers, so the failed-login limit works per email address.
+
 ## Updating the site later
 
 In a PythonAnywhere Bash console:

@@ -35,6 +35,8 @@ class Config:
     REMINDER_DAYS = os.environ.get("REMINDER_DAYS", "3")
     # Optional. Lets an outside scheduler send reminders (see routes/tasks.py).
     REMINDER_TRIGGER_TOKEN = os.environ.get("REMINDER_TRIGGER_TOKEN")
+    # Optional. The public address when served through Netlify (see app/proxy.py).
+    PUBLIC_PROXY_HOST = os.environ.get("PUBLIC_PROXY_HOST")
 
 
 class DevelopmentConfig(Config):

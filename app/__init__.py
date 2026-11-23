@@ -29,6 +29,11 @@ def create_app(config_name=None):
     app = Flask(__name__, instance_relative_config=True)
     app.config.from_object(config_by_name[config_name])
 
+    # Requests forwarded by Netlify are treated as coming to the Netlify address.
+    from .proxy import PublicHostMiddleware
+
+    app.wsgi_app = PublicHostMiddleware(app.wsgi_app, app)
+
     if config_name == "production" and app.config.get("SECRET_KEY") in PLACEHOLDER_SECRET_KEYS:
         raise RuntimeError("SECRET_KEY is still the example value. Generate a new one for production.")
     if not app.config.get("SECRET_KEY"):
