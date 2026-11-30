@@ -76,9 +76,10 @@ def create_app(config_name=None):
     app.register_blueprint(settings_bp)
     app.register_blueprint(tasks_bp)
 
-    from .reminder_cli import reminders_command
+    from .reminder_cli import reminders_command, renewal_summary_command
 
     app.cli.add_command(reminders_command)
+    app.cli.add_command(renewal_summary_command)
 
     @app.cli.command("init-db")
     def init_db():

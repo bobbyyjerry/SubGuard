@@ -67,3 +67,35 @@ def reminders_command(once):
     finally:
         if scheduler.running:
             scheduler.shutdown()
+
+
+def _masked(email):
+    name, _, domain = email.partition("@")
+    return f"{name[:2]}***@{domain}"
+
+
+@click.command("renewal-summary")
+@click.option("--send", is_flag=True, help="Actually send the emails. Without it, only show who would get one.")
+@with_appcontext
+def renewal_summary_command(send):
+    """Email every user a one-off list of their upcoming renewals."""
+    from .services.mail import mail_settings_from_config
+    from .services.renewal_summary import build_summaries, send_summaries
+
+    app = current_app._get_current_object()
+    try:
+        settings = mail_settings_from_config(app.config)
+    except ValueError as error:
+        raise click.ClickException(str(error)) from None
+
+    summaries = build_summaries(settings.sender)
+    for email, count, _message in summaries:
+        click.echo(f"  {_masked(email)}: {count} subscription{'s' if count != 1 else ''}")
+    click.echo(f"{len(summaries)} user{'s' if len(summaries) != 1 else ''} would get a summary email.")
+    if not send:
+        click.echo("Nothing was sent. Add --send to send these emails.")
+        return
+    sent, failed = send_summaries(settings, summaries)
+    click.echo(f"Summary emails sent: {sent}. Failed: {failed}.")
+    if failed:
+        raise click.ClickException("Some summary emails could not be sent.")
