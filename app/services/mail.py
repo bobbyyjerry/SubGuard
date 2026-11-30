@@ -2,14 +2,23 @@
 import json
 import smtplib
 import ssl
+import time
 from contextlib import suppress
 from dataclasses import dataclass, field
 from email.message import EmailMessage
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 
 BREVO_EMAIL_URL = "https://api.brevo.com/v3/smtp/email"
+BREVO_EVENTS_URL = "https://api.brevo.com/v3/smtp/statistics/events"
+
+# Brevo events meaning the email will never arrive. Soft bounces and deferrals
+# are retried by Brevo itself, so they are not counted as failures.
+BREVO_REJECTION_EVENTS = {"error", "blocked", "invalid", "hardbounce"}
+# Events meaning the email reached the recipient's mail server.
+BREVO_SETTLED_EVENTS = {"delivered", "opened", "clicks", "click", "loadedbyproxy", "spam", "unsubscribed"}
 
 
 class MailRejected(Exception):
@@ -87,9 +96,9 @@ def mail_settings_from_config(config):
 
 
 def deliver(settings, message):
+    """Hand the message over. Returns Brevo's message ID when there is one."""
     if isinstance(settings, BrevoSettings):
-        _deliver_via_brevo(settings, message)
-        return
+        return _deliver_via_brevo(settings, message)
 
     connection = None
     handing_off = False
@@ -138,6 +147,7 @@ def _deliver_via_brevo(settings, message):
         with urlopen(request, timeout=10) as response:
             if response.status != 201:
                 raise MailUnconfirmed
+            return _message_id(response)
     except HTTPError as error:
         with suppress(OSError):
             error.close()
@@ -150,3 +160,59 @@ def _deliver_via_brevo(settings, message):
         raise MailUnconfirmed from error
     except OSError as error:
         raise MailUnconfirmed from error
+
+
+def _message_id(response):
+    read = getattr(response, "read", None)
+    if read is None:
+        return None
+    try:
+        return json.loads(read() or b"{}").get("messageId")
+    except (ValueError, AttributeError, OSError):
+        return None
+
+
+def _event_name(value):
+    # Brevo writes events as "hardBounces", "hard_bounce" and similar.
+    name = str(value or "").replace("_", "").lower()
+    return name[:-1] if name.endswith("s") and name != "clicks" else name
+
+
+def _brevo_events(settings, message_id):
+    query = urlencode({"messageId": message_id, "days": 1, "limit": 50})
+    request = Request(f"{BREVO_EVENTS_URL}?{query}", headers={"Accept": "application/json"})
+    request.add_unredirected_header("api-key", settings.api_key)
+    with urlopen(request, timeout=10) as response:
+        return json.loads(response.read() or b"{}").get("events", [])
+
+
+def find_rejections(settings, message_ids, *, attempts=5, pause=2.0, sleep=time.sleep):
+    """Return {message_id: reason} for emails Brevo accepted but then refused.
+
+    Brevo answers "accepted" straight away and can reject the email a moment
+    later, for example when the sender address is not verified. This checks
+    each message for a few seconds. Anything still undecided afterwards is
+    treated as sent, and later bounces only show in Brevo's logs.
+    """
+    pending = {message_id for message_id in message_ids if message_id}
+    if not isinstance(settings, BrevoSettings) or not pending:
+        return {}
+    rejected = {}
+    for attempt in range(attempts):
+        if attempt:
+            sleep(pause)
+        for message_id in sorted(pending):
+            try:
+                events = _brevo_events(settings, message_id)
+            except (OSError, ValueError):
+                return rejected  # can't check now; never block sending on this
+            names = {_event_name(event.get("event")): event for event in events}
+            refusal = next((names[name] for name in BREVO_REJECTION_EVENTS if name in names), None)
+            if refusal is not None:
+                rejected[message_id] = refusal.get("reason") or _event_name(refusal.get("event"))
+                pending.discard(message_id)
+            elif names.keys() & BREVO_SETTLED_EVENTS:
+                pending.discard(message_id)
+        if not pending:
+            break
+    return rejected

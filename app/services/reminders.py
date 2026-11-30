@@ -10,7 +10,7 @@ from ..constants import REMINDER_LEAD_TIMES
 from ..extensions import db
 from ..models import ReminderDelivery, Subscription, User, UserPreferences
 from ..template_helpers import cycle_suffix, money, nice_date
-from .mail import MailRejected, MailUnconfirmed, deliver
+from .mail import MailRejected, MailUnconfirmed, deliver, find_rejections
 from .renewals import advance_all_renewals
 from .timezones import local_date, utc_now
 
@@ -104,12 +104,13 @@ def send_due_reminders(settings, lead_days, *, now=None):
             messages.append((subscription.id, subscription.next_renewal_date, message))
 
     sent = failed = 0
+    handed_over = {}  # Brevo message ID -> (subscription_id, event_date)
     for subscription_id, event_date, message in messages:
         if not _claim(subscription_id, event_date):
             continue
         filters = (ReminderDelivery.subscription_id == subscription_id, ReminderDelivery.event_date == event_date)
         try:
-            deliver(settings, message)
+            message_id = deliver(settings, message)
         except MailRejected as error:
             db.session.execute(db.delete(ReminderDelivery).where(*filters))
             db.session.commit()
@@ -125,4 +126,21 @@ def send_due_reminders(settings, lead_days, *, now=None):
             db.session.execute(db.update(ReminderDelivery).where(*filters).values(sent_at=datetime.now(timezone.utc)))
             db.session.commit()
             sent += 1
+            if message_id:
+                handed_over[message_id] = (subscription_id, event_date)
+
+    # Brevo can accept an email and refuse it a moment later. Those are
+    # failures: forget the claim so the next run tries again.
+    for message_id, reason in find_rejections(settings, handed_over).items():
+        subscription_id, event_date = handed_over[message_id]
+        db.session.execute(db.delete(ReminderDelivery).where(
+            ReminderDelivery.subscription_id == subscription_id, ReminderDelivery.event_date == event_date,
+        ))
+        db.session.commit()
+        current_app.logger.warning(
+            "Reminder %s on %s was refused by Brevo after sending (%s) and can retry.",
+            subscription_id, event_date, reason,
+        )
+        sent -= 1
+        failed += 1
     return sent, failed

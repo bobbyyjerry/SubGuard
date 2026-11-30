@@ -13,7 +13,7 @@ from email.utils import format_datetime, make_msgid
 from ..extensions import db
 from ..models import Subscription, User, UserPreferences
 from ..template_helpers import cycle_suffix, money, nice_date
-from .mail import MailRejected, MailUnconfirmed, deliver
+from .mail import MailRejected, MailUnconfirmed, deliver, find_rejections
 from .renewals import advance_all_renewals
 from .timezones import utc_now
 
@@ -70,11 +70,15 @@ def build_summaries(sender, *, now=None):
 
 def send_summaries(settings, summaries):
     sent = failed = 0
+    message_ids = []
     for _email, _count, message in summaries:
         try:
-            deliver(settings, message)
+            message_id = deliver(settings, message)
         except (MailRejected, MailUnconfirmed):
             failed += 1
         else:
             sent += 1
-    return sent, failed
+            message_ids.append(message_id)
+    # Emails Brevo accepted and then refused did not go out.
+    refused = len(find_rejections(settings, message_ids))
+    return sent - refused, failed + refused

@@ -146,6 +146,8 @@ flask reminders --once
 
 If the email server clearly rejects a message, the worker retries it later. If it cannot tell whether a message was delivered, it logs it for review instead of risking a duplicate.
 
+With Brevo, an email can be accepted and then refused a moment later, for example when the sender address is not verified. After sending, SubGuard checks each email's status with Brevo for a few seconds and counts refused ones as failed, so they are retried on the next run. Bounces that happen later only show in Brevo's logs.
+
 ## Deployment
 
 [DEPLOYMENT.md](DEPLOYMENT.md) is a step-by-step guide to putting SubGuard online on PythonAnywhere's free plan.
