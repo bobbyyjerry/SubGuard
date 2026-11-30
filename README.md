@@ -6,6 +6,8 @@ SubGuard is a web app that keeps your subscriptions and free trials in one place
 
 It never connects to a bank and never takes payments. You type in your subscriptions yourself, and every amount it shows is an estimate based on what you entered.
 
+**Live demo: [subguardd.netlify.app](https://subguardd.netlify.app)**. Create an account to try it. It runs on free hosting, so the first page can take a few seconds to load.
+
 ![The SubGuard dashboard: estimated monthly and annual spend, upcoming payments and active free trials](docs/screenshots/dashboard.png)
 
 ## Contents
@@ -148,7 +150,9 @@ If the email server clearly rejects a message, the worker retries it later. If i
 
 [DEPLOYMENT.md](DEPLOYMENT.md) is a step-by-step guide to putting SubGuard online on PythonAnywhere's free plan.
 
-That plan has no scheduler, so the reminder worker cannot run there. Instead, a daily GitHub Actions job (`.github/workflows/reminders.yml`) calls a secret-protected address on the site, `POST /tasks/reminders`, which sends whatever is due. The address does not exist unless `REMINDER_TRIGGER_TOKEN` is set, and it only answers a caller that sends the same token.
+The live demo at [subguardd.netlify.app](https://subguardd.netlify.app) is served through Netlify, which forwards every request to the Flask app on PythonAnywhere, so visitors stay on the Netlify address. The forwarding rule is in `netlify/netlify.toml`, and `app/proxy.py` lets forms pass their CSRF check on that address.
+
+PythonAnywhere's free plan has no scheduler, so the reminder worker cannot run there. Instead, a daily GitHub Actions job (`.github/workflows/reminders.yml`) calls a secret-protected address on the site, `POST /tasks/reminders`, which sends whatever is due. The address does not exist unless `REMINDER_TRIGGER_TOKEN` is set, and it only answers a caller that sends the same token.
 
 ## Tests
 
